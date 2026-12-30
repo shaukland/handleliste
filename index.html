@@ -208,6 +208,8 @@
         font-size: 0.92rem;
       }
 
+      .search-bar { margin: 0 0 14px; }
+
       .composer, .group-form { display: grid; gap: 8px; }
       .composer {
         grid-template-columns: 1fr minmax(110px, 34%) auto;
@@ -503,6 +505,11 @@
       </div>
 
       <p class="need-hint" id="need-hint">Fjern avkrysningen på varene du skal kjøpe i dag.</p>
+
+      <div class="search-bar">
+        <label class="sr-only" for="item-search">Søk etter vare</label>
+        <input id="item-search" type="search" maxlength="80" placeholder="Søk etter vare…" autocomplete="off" />
+      </div>
 
       <section class="progress" id="progress" hidden>
         <div class="progress-copy">
@@ -10332,6 +10339,7 @@ ${candidateLine}`;
         progressCount: document.getElementById("progress-count"),
         progressFill: document.getElementById("progress-fill"),
         needHint: document.getElementById("need-hint"),
+        itemSearch: document.getElementById("item-search"),
         hideChecked: document.getElementById("hide-checked"),
         clearChecked: document.getElementById("clear-checked"),
         completeShop: document.getElementById("complete-shop"),
@@ -10751,6 +10759,15 @@ ${candidateLine}`;
         return liveItems(state, groupId).filter((item) => item.needed);
       }
 
+      function searchQuery() {
+        return (els.itemSearch.value || "").trim();
+      }
+
+      function matchesSearch(text, query) {
+        if (!query) return true;
+        return text.toLocaleLowerCase(SORT_LOCALE).includes(query.toLocaleLowerCase(SORT_LOCALE));
+      }
+
       function resetTodayList() {
         const stamp = now();
         let changed = false;
@@ -10779,6 +10796,7 @@ ${candidateLine}`;
 
         const groups = liveGroups(state);
         const fragment = document.createDocumentFragment();
+        const query = searchQuery();
         let visibleItems = 0;
 
         for (const group of groups) {
@@ -10787,11 +10805,15 @@ ${candidateLine}`;
             items = todayItems(group.id);
             if (hideChecked) items = items.filter((item) => !item.checked);
           }
-          if (mode === "shop" && items.length === 0) continue;
+          if (query) {
+            const groupMatches = matchesSearch(group.name, query);
+            items = items.filter((item) => groupMatches || matchesSearch(item.name, query));
+          }
+          if ((mode === "shop" || query) && items.length === 0) continue;
 
           visibleItems += items.length;
           const card = document.createElement("section");
-          const collapsed = mode === "organize" && !expandedGroups.has(group.id);
+          const collapsed = mode === "organize" && !query && !expandedGroups.has(group.id);
           card.className = `group-card${collapsed ? " is-collapsed" : ""}`;
 
           const head = document.createElement("div");
@@ -10892,12 +10914,13 @@ ${candidateLine}`;
           fragment.append(card);
         }
 
-        if (groups.length === 0 || (mode === "shop" && visibleItems === 0)) {
+        if (groups.length === 0 || visibleItems === 0) {
           const empty = document.createElement("div");
           empty.className = "empty";
           const todayCount = todayItems().length;
-          empty.textContent =
-            mode === "shop"
+          empty.textContent = query
+            ? "Ingen varer matcher søket."
+            : mode === "shop"
               ? todayCount
                 ? "Alle dagens varer er hentet. Skru av Skjul avkryssede for å se dem."
                 : "Ingen varer til dagens handling. Bytt til Organiser og fjern avkrysningen på det du trenger."
@@ -11019,6 +11042,7 @@ ${candidateLine}`;
       function bind() {
         els.modeOrganize.addEventListener("click", () => setMode("organize"));
         els.modeShop.addEventListener("click", () => setMode("shop"));
+        els.itemSearch.addEventListener("input", () => render());
 
         els.composer.addEventListener("submit", (event) => {
           event.preventDefault();
