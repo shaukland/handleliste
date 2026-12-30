@@ -1,0 +1,13 @@
+{
+  "name": "handleliste",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Handleliste som kjører uten server og lagres på enheten",
+  "scripts": {
+    "build": "esbuild src/p2p-entry.js --bundle --format=iife --outfile=vendor/trystero.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "trystero": "^0.27.0"
+  }
+}
