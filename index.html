@@ -25,6 +25,8 @@
 
       * { box-sizing: border-box; }
 
+      html { font-size: 80%; }
+
       html, body {
         margin: 0;
         min-height: 100%;
@@ -66,7 +68,7 @@
         place-items: center;
         border-radius: 16px;
         background: var(--forest);
-        font-size: 24px;
+        font-size: 19.2px;
         box-shadow: var(--shadow);
       }
 
@@ -261,6 +263,29 @@
         background: #f6efe3;
         border-bottom: 1px solid var(--line);
       }
+
+      body[data-mode="organize"] .group-head {
+        cursor: pointer;
+      }
+
+      .group-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .group-chevron {
+        width: 1.1rem;
+        color: var(--forest);
+        font-weight: 700;
+        line-height: 1;
+      }
+
+      body[data-mode="shop"] .group-chevron { display: none; }
+
+      .group-card.is-collapsed .group-head { border-bottom: 0; }
+      .group-card.is-collapsed .item-row { display: none; }
 
       .group-head h2 { font-size: 1.05rem; }
       .group-meta { color: var(--muted); font-size: 0.85rem; }
@@ -10374,6 +10399,7 @@ ${candidateLine}`;
       let room = null;
       let listAction = null;
       let currentRoom = storage.getItem(ROOM_KEY) || "";
+      const expandedGroups = new Set();
 
       function uid() {
         if (globalThis.crypto && typeof crypto.randomUUID === "function") {
@@ -10765,11 +10791,18 @@ ${candidateLine}`;
 
           visibleItems += items.length;
           const card = document.createElement("section");
-          card.className = "group-card";
+          const collapsed = mode === "organize" && !expandedGroups.has(group.id);
+          card.className = `group-card${collapsed ? " is-collapsed" : ""}`;
 
           const head = document.createElement("div");
           head.className = "group-head";
           const titleWrap = document.createElement("div");
+          titleWrap.className = "group-title";
+          const chevron = document.createElement("span");
+          chevron.className = "group-chevron";
+          chevron.setAttribute("aria-hidden", "true");
+          chevron.textContent = collapsed ? "▸" : "▾";
+          const titleBlock = document.createElement("div");
           const title = document.createElement("h2");
           title.textContent = group.name;
           const meta = document.createElement("div");
@@ -10781,17 +10814,36 @@ ${candidateLine}`;
             mode === "shop"
               ? `${pickedUp} av ${today.length} hentet`
               : `${total.length} ${total.length === 1 ? "vare" : "varer"}${today.length ? ` · ${today.length} til handling` : ""}`;
-          titleWrap.append(title, meta);
+          titleBlock.append(title, meta);
+          titleWrap.append(chevron, titleBlock);
           head.append(titleWrap);
 
           if (mode === "organize") {
+            head.setAttribute("role", "button");
+            head.setAttribute("tabindex", "0");
+            head.setAttribute("aria-expanded", String(!collapsed));
+            const toggleGroup = () => {
+              if (expandedGroups.has(group.id)) expandedGroups.delete(group.id);
+              else expandedGroups.add(group.id);
+              render();
+            };
+            head.addEventListener("click", toggleGroup);
+            head.addEventListener("keydown", (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                toggleGroup();
+              }
+            });
             const tools = document.createElement("div");
             tools.className = "group-tools";
             const edit = document.createElement("button");
             edit.type = "button";
             edit.className = "text-btn";
             edit.textContent = "Rediger";
-            edit.addEventListener("click", () => openGroupEditor(group.id));
+            edit.addEventListener("click", (event) => {
+              event.stopPropagation();
+              openGroupEditor(group.id);
+            });
             tools.append(edit);
             head.append(tools);
           }
