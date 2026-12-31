@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1f4d3a" />
     <meta name="description" content="Handleliste som lagres på enheten" />
+    <meta name="apple-mobile-web-app-title" content="Handleliste" />
+    <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
     <title>Handleliste</title>
     <style>
       :root {
@@ -512,7 +516,7 @@
         </button>
       </div>
 
-      <p class="file-status" id="file-status">Åpne denne filen i nettleseren, og last inn en lagret liste fra enheten.</p>
+      <p class="file-status" id="file-status">Listen huskes i nettleseren. Lagre den som fil for å legge den i enhetslagring.</p>
       <input id="file-input" type="file" accept="application/json,.json" />
 
       <div class="mode-bar" role="tablist" aria-label="Listemodus">
@@ -10341,6 +10345,7 @@ ${candidateLine}`;
       const NAME_KEY = "handleliste:name";
       const JOIN_GUARD_KEY = "handleliste:joinGuard";
       const APP_ID = "handleliste.local/rtc_web";
+      const APP_URL = "https://shaukland.github.io/handleliste/";
       const SORT_LOCALE = "nb";
       const DEFAULT_GROUPS = [
         { id: "group-bakery", name: "Bakervarer" },
@@ -10802,31 +10807,20 @@ ${candidateLine}`;
       }
 
       async function shareApp() {
-        let blob;
-        try {
-          const response = await fetch(location.href);
-          blob = await response.blob();
-        } catch {
-          blob = new Blob(["<!DOCTYPE html>\n" + document.documentElement.outerHTML], { type: "text/html" });
-        }
-        const file = new File([blob], "handleliste.html", { type: "text/html" });
-        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        if (navigator.share) {
           try {
-            await navigator.share({ title: "Handleliste", files: [file] });
+            await navigator.share({ title: "Handleliste", url: APP_URL });
             return;
           } catch (err) {
             if (err && err.name === "AbortError") return;
           }
         }
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "handleliste.html";
-        document.body.append(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-        updateFileStatus("Appen er lastet ned. Send handleliste.html til den andre enheten.");
+        try {
+          await navigator.clipboard.writeText(APP_URL);
+          updateFileStatus("Lenken er kopiert. Send den til den andre enheten.");
+        } catch {
+          updateFileStatus(APP_URL);
+        }
       }
 
       function setMode(next) {
@@ -11139,7 +11133,7 @@ ${candidateLine}`;
         }
         if (storage.persistent === false) {
           els.fileStatus.textContent =
-            "Denne visningen kan ikke huske listen. Åpne filen i Safari, og lagre listen som fil.";
+            "Denne visningen kan ikke huske listen. Åpne siden i Safari, og lagre listen som fil.";
         } else if (currentFileName) {
           els.fileStatus.textContent = `Aktiv liste: ${currentFileName}. Lagre for å skrive den til enheten.`;
         } else {
@@ -11360,8 +11354,11 @@ ${candidateLine}`;
           if (savedRoom) els.joinCode.value = savedRoom;
           if (savedRoom && displayName) enterRoom(savedRoom);
           else if (savedRoom) showJoinStatus("Skriv inn et navn for å bli med i rommet igjen.");
+          if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+            navigator.serviceWorker.register("./sw.js").catch(() => {});
+          }
         } catch (err) {
-          updateFileStatus("Appen startet, men noe gikk galt ved lasting. Prøv å åpne filen i Safari.");
+          updateFileStatus("Appen startet, men noe gikk galt ved lasting. Prøv å åpne siden i Safari.");
           console.error(err);
         }
       }
