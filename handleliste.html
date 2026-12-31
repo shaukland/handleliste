@@ -127,6 +127,22 @@
 
       .join-row { display: grid; gap: 8px; }
 
+      .name-row { display: grid; gap: 6px; }
+
+      .name-row label {
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+
+      .peer-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 4px;
+        color: var(--ink);
+      }
+
       .icon-btn, .primary-btn, .secondary-btn, .ghost-btn, .danger-btn,
       .composer button, .group-form button, .mode-btn {
         border: 0;
@@ -558,19 +574,27 @@
         <p class="sheet-lead">
           Del appen med den andre enheten, åpne den der, og bli med i samme rom.
           Endringer og slettinger synkes mens begge har appen åpen.
+          Hold romkoden privat.
         </p>
         <div class="room-panel" id="room-idle">
+          <div class="name-row">
+            <label for="peer-name">Ditt navn</label>
+            <input id="peer-name" maxlength="24" placeholder="F.eks. iPhone eller Mac" autocomplete="nickname" />
+          </div>
           <button class="primary-btn" id="create-room" type="button">Opprett et rom</button>
           <div class="join-row">
             <label class="sr-only" for="join-code">Romkode</label>
             <input id="join-code" maxlength="8" placeholder="Bli med kode" autocapitalize="characters" />
             <button class="secondary-btn" id="join-room" type="button">Bli med</button>
           </div>
+          <p class="share-status" id="join-status" hidden></p>
         </div>
         <div class="room-panel" id="room-active" hidden>
           <p class="room-kicker">Romkode</p>
           <p class="room-code" id="room-code">------</p>
+          <p class="share-status" id="self-name"></p>
           <p class="peer-count" id="peer-count">Venter på en annen enhet</p>
+          <ul class="peer-list" id="peer-list" hidden></ul>
           <button class="secondary-btn" id="copy-code" type="button">Kopier romkode</button>
           <button class="ghost-btn" id="leave-room" type="button">Forlat rom</button>
         </div>
@@ -10314,6 +10338,8 @@ ${candidateLine}`;
       const HIDE_KEY = "handleliste:hideChecked";
       const FILE_KEY = "handleliste:filename";
       const ROOM_KEY = "handleliste:room";
+      const NAME_KEY = "handleliste:name";
+      const JOIN_GUARD_KEY = "handleliste:joinGuard";
       const APP_ID = "handleliste.local/rtc_web";
       const SORT_LOCALE = "nb";
       const DEFAULT_GROUPS = [
@@ -10353,10 +10379,14 @@ ${candidateLine}`;
         roomIdle: document.getElementById("room-idle"),
         roomActive: document.getElementById("room-active"),
         createRoom: document.getElementById("create-room"),
+        peerName: document.getElementById("peer-name"),
         joinCode: document.getElementById("join-code"),
         joinRoomBtn: document.getElementById("join-room"),
+        joinStatus: document.getElementById("join-status"),
         roomCode: document.getElementById("room-code"),
+        selfName: document.getElementById("self-name"),
         peerCount: document.getElementById("peer-count"),
+        peerList: document.getElementById("peer-list"),
         copyCode: document.getElementById("copy-code"),
         leaveRoom: document.getElementById("leave-room"),
         fileInput: document.getElementById("file-input"),
@@ -10406,7 +10436,10 @@ ${candidateLine}`;
       let applyingRemote = false;
       let room = null;
       let listAction = null;
-      let currentRoom = storage.getItem(ROOM_KEY) || "";
+      let nameAction = null;
+      let currentRoom = "";
+      let displayName = "";
+      const peerNames = new Map();
       const expandedGroups = new Set();
 
       function uid() {
@@ -10538,8 +10571,52 @@ ${candidateLine}`;
         return Object.keys(room.getPeers() || {}).length;
       }
 
+      function normalizeName(value) {
+        return String(value || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 24);
+      }
+
+      function requireDisplayName() {
+        const name = normalizeName(els.peerName && els.peerName.value);
+        if (!name) {
+          if (els.peerName) els.peerName.focus();
+          showJoinStatus("Skriv inn et navn før du blir med i rommet.");
+          return "";
+        }
+        displayName = name;
+        storage.setItem(NAME_KEY, name);
+        if (els.peerName) els.peerName.value = name;
+        return name;
+      }
+
+      function peerIdFrom(value) {
+        if (!value) return "";
+        if (typeof value === "string") return value;
+        return value.peerId || "";
+      }
+
+      function connectedPeerNames() {
+        if (!room) return [];
+        return Object.keys(room.getPeers() || {}).map((peerId) => peerNames.get(peerId) || "Uten navn");
+      }
+
+      function renderPeerList(names) {
+        if (!els.peerList) return;
+        els.peerList.replaceChildren(
+          ...names.map((name) => {
+            const item = document.createElement("li");
+            item.textContent = name;
+            return item;
+          })
+        );
+        els.peerList.hidden = names.length === 0;
+      }
+
       function renderSyncStatus(forced) {
         const live = peerCountNow();
+        const names = connectedPeerNames();
         let status = "local";
         if (forced) status = forced;
         else if (!currentRoom) status = "local";
@@ -10550,26 +10627,36 @@ ${candidateLine}`;
         if (status === "live") {
           els.syncLabel.textContent = "Synket";
           els.peerCount.textContent = live === 1 ? "1 annen enhet er tilkoblet" : `${live} andre enheter er tilkoblet`;
+          renderPeerList(names);
         } else if (status === "connecting") {
           els.syncLabel.textContent = "Kobler til";
           els.peerCount.textContent = "Venter på en annen enhet";
+          renderPeerList([]);
         } else if (status === "error") {
           els.syncLabel.textContent = "Frakoblet";
           els.peerCount.textContent = "Synk er ikke tilgjengelig akkurat nå";
+          renderPeerList([]);
         } else {
           els.syncLabel.textContent = "Lokalt";
           els.peerCount.textContent = "Venter på en annen enhet";
+          renderPeerList([]);
         }
 
         const active = Boolean(currentRoom);
         els.roomIdle.hidden = active;
         els.roomActive.hidden = !active;
         els.roomCode.textContent = currentRoom || "------";
+        if (els.selfName) els.selfName.textContent = displayName ? `Du: ${displayName}` : "";
       }
 
       function broadcastState() {
         if (!listAction) return;
         listAction.send({ groups: state.groups, items: state.items, updatedAt: state.updatedAt }).catch(() => {});
+      }
+
+      function broadcastName() {
+        if (!nameAction || !displayName) return;
+        nameAction.send({ name: displayName }).catch(() => {});
       }
 
       async function leaveCurrentRoom() {
@@ -10582,20 +10669,74 @@ ${candidateLine}`;
         }
         room = null;
         listAction = null;
+        nameAction = null;
+        peerNames.clear();
       }
 
-      async function enterRoom(code) {
+      function readJoinGuard() {
+        try {
+          const parsed = JSON.parse(storage.getItem(JOIN_GUARD_KEY) || "{}");
+          return parsed && typeof parsed === "object" ? parsed : {};
+        } catch {
+          return {};
+        }
+      }
+
+      function joinWaitMs() {
+        const until = Number(readJoinGuard().until) || 0;
+        return Math.max(0, until - Date.now());
+      }
+
+      function showJoinStatus(message) {
+        if (!els.joinStatus) return;
+        els.joinStatus.hidden = !message;
+        els.joinStatus.textContent = message || "";
+      }
+
+      function noteManualJoinAttempt() {
+        const nowMs = Date.now();
+        const guard = readJoinGuard();
+        const windowStart = Number(guard.windowStart) || nowMs;
+        const inWindow = nowMs - windowStart <= 10 * 60 * 1000;
+        const attempts = (inWindow ? Number(guard.attempts) || 0 : 0) + 1;
+        let until = nowMs + 2000;
+        if (attempts >= 5) {
+          const lockMs = Math.min(15 * 60 * 1000, 30000 * 2 ** (attempts - 5));
+          until = nowMs + lockMs;
+        }
+        storage.setItem(
+          JOIN_GUARD_KEY,
+          JSON.stringify({
+            windowStart: inWindow ? windowStart : nowMs,
+            attempts,
+            until,
+          })
+        );
+      }
+
+      async function enterRoom(code, options = {}) {
         const next = String(code || "")
           .trim()
           .toUpperCase();
-        if (!/^[A-Z0-9]{4,8}$/.test(next)) {
+        if (!requireDisplayName()) return;
+        if (!/^[A-Z0-9]{6,8}$/.test(next)) {
           els.joinCode.focus();
+          showJoinStatus("Romkoden må være 6 til 8 tegn.");
           return;
+        }
+        if (options.manual) {
+          const waitMs = joinWaitMs();
+          if (waitMs > 0) {
+            showJoinStatus(`For mange forsøk. Vent ${Math.ceil(waitMs / 1000)} sekunder.`);
+            return;
+          }
+          noteManualJoinAttempt();
         }
         if (!window.HandlelisteP2P || !window.HandlelisteP2P.joinRoom) {
           renderSyncStatus("error");
           return;
         }
+        showJoinStatus("");
 
         await leaveCurrentRoom();
         currentRoom = next;
@@ -10608,18 +10749,36 @@ ${candidateLine}`;
             currentRoom
           );
           listAction = room.makeAction("liste");
+          nameAction = room.makeAction("navn");
           listAction.onMessage((payload) => applyRemoteState(payload));
-          room.onPeerJoin(() => {
-            broadcastState();
+          nameAction.onMessage((payload, peer) => {
+            const peerId = peerIdFrom(peer);
+            const name = normalizeName(payload && payload.name);
+            if (!peerId || !name) return;
+            peerNames.set(peerId, name);
             renderSyncStatus();
           });
-          room.onPeerLeave(() => renderSyncStatus());
+          room.onPeerJoin((peer) => {
+            const peerId = peerIdFrom(peer);
+            if (peerId && !peerNames.has(peerId)) peerNames.set(peerId, "Uten navn");
+            broadcastState();
+            broadcastName();
+            renderSyncStatus();
+          });
+          room.onPeerLeave((peer) => {
+            const peerId = peerIdFrom(peer);
+            if (peerId) peerNames.delete(peerId);
+            renderSyncStatus();
+          });
           room.onError(() => renderSyncStatus("error"));
           broadcastState();
+          broadcastName();
           renderSyncStatus();
         } catch {
           room = null;
           listAction = null;
+          nameAction = null;
+          peerNames.clear();
           renderSyncStatus("error");
         }
       }
@@ -10633,7 +10792,7 @@ ${candidateLine}`;
 
       function makeRoomCode() {
         const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        const bytes = new Uint8Array(6);
+        const bytes = new Uint8Array(8);
         if (globalThis.crypto && typeof crypto.getRandomValues === "function") {
           crypto.getRandomValues(bytes);
         } else {
@@ -10806,8 +10965,7 @@ ${candidateLine}`;
             if (hideChecked) items = items.filter((item) => !item.checked);
           }
           if (query) {
-            const groupMatches = matchesSearch(group.name, query);
-            items = items.filter((item) => groupMatches || matchesSearch(item.name, query));
+            items = items.filter((item) => matchesSearch(item.name, query));
           }
           if ((mode === "shop" || query) && items.length === 0) continue;
 
@@ -11081,11 +11239,17 @@ ${candidateLine}`;
           els.syncDialog.showModal();
         });
         els.createRoom.addEventListener("click", () => enterRoom(makeRoomCode()));
-        els.joinRoomBtn.addEventListener("click", () => enterRoom(els.joinCode.value));
+        els.joinRoomBtn.addEventListener("click", () => enterRoom(els.joinCode.value, { manual: true }));
+        els.peerName.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            els.joinCode.focus();
+          }
+        });
         els.joinCode.addEventListener("keydown", (event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            enterRoom(els.joinCode.value);
+            enterRoom(els.joinCode.value, { manual: true });
           }
         });
         els.leaveRoom.addEventListener("click", () => leaveRoomAndReset());
@@ -11190,7 +11354,12 @@ ${candidateLine}`;
           setMode(mode);
           updateFileStatus();
           renderSyncStatus();
-          if (currentRoom) enterRoom(currentRoom);
+          displayName = normalizeName(storage.getItem(NAME_KEY));
+          if (els.peerName && displayName) els.peerName.value = displayName;
+          const savedRoom = storage.getItem(ROOM_KEY) || "";
+          if (savedRoom) els.joinCode.value = savedRoom;
+          if (savedRoom && displayName) enterRoom(savedRoom);
+          else if (savedRoom) showJoinStatus("Skriv inn et navn for å bli med i rommet igjen.");
         } catch (err) {
           updateFileStatus("Appen startet, men noe gikk galt ved lasting. Prøv å åpne filen i Safari.");
           console.error(err);

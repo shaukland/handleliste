@@ -16,9 +16,9 @@ På iPhone og iPad: åpne `https://shaukland.github.io/handleliste/` i Safari. S
 
 1. Trykk **Del app** og send `handleliste.html` til den andre enheten.
 2. Åpne den samme app-filen der.
-3. På én enhet: trykk **Lokalt**, deretter **Opprett et rom**.
-4. På den andre: trykk **Lokalt**, skriv inn romkoden og **Bli med**.
+3. På én enhet: trykk **Lokalt**, skriv inn navnet ditt, og trykk **Opprett et rom**.
+4. På den andre: trykk **Lokalt**, skriv inn navnet ditt og romkoden, og trykk **Bli med**.
 
-Når begge er i rommet, synkes nye varer, endringer og slettinger. Begge enhetene må være på nett mens de synker. Listen ligger fortsatt lokalt, og **Lagre liste** tar vare på en filkopi.
+Når begge er i rommet, synkes nye varer, endringer og slettinger. Begge enhetene må være på nett mens de synker. Listen ligger fortsatt lokalt, og **Lagre liste** tar vare på en filkopi. Hold romkoden privat. Nye rom får en kode på 8 tegn, og appen begrenser gjentatte forsøk på å bli med.
 
 Grupper og varer sorteres alfabetisk på norsk.
